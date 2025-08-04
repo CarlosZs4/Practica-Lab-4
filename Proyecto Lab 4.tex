@@ -1,0 +1,307 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{tcolorbox}
+\usepackage[most]{tcolorbox}
+
+\begin{document}
+
+\begin{titlepage}
+    \centering
+    \vspace*{5cm}  % Ajusta el espacio vertical desde arriba
+    
+    {\Huge \bfseries Práctica de Laboratorio 4}\\[0.5em]
+    {\Huge \bfseries Interrupciones en MIPS32}\\[3em]
+    
+    {\LARGE Tulio Cordero (30571603)}\\[0.5em]
+    {\LARGE Carlos Zárate (30814890)}\\[3em]
+    
+    
+    \vfill  % Rellena espacio inferior
+\end{titlepage}
+
+
+\section{Ciclo de una interrupción de hardware}
+
+\begin{tcolorbox}[
+    enhanced,
+    colback=white,
+    colframe=black,
+    title={\large \textbf{Ciclo de Interrupción en MIPS32}},
+    fonttitle=\bfseries,
+    coltitle=black,
+    attach boxed title to top center={yshift=-3mm},
+    boxed title style={colback=white},
+    sharp corners,
+    boxrule=1pt
+]
+\textbf{Proceso completo de atención a interrupciones:}
+
+\begin{enumerate}[leftmargin=*,label=\textbf{\arabic*.}]
+    \item \textbf{Generación de la interrupción}
+    \begin{itemize}
+        \item Dispositivo periférico (teclado, temporizador, etc.) activa línea IRQ
+        \item Señal llega a la unidad de control del procesador
+    \end{itemize}
+    
+    \item \textbf{Terminación de la instrucción actual}
+    \begin{itemize}
+        \item CPU completa la ejecución de la instrucción en curso
+        \item Pipeline se vacía si es necesario
+    \end{itemize}
+    
+    \item \textbf{Guardado del contexto}
+    \begin{itemize}
+        \item Hardware guarda automáticamente:
+        \begin{itemize}
+            \item \texttt{EPC}: Dirección de la siguiente instrucción
+            \item \texttt{Status}: Estado actual del procesador
+            \item \texttt{Cause}: Identificador del tipo de interrupción
+        \end{itemize}
+    \end{itemize}
+    
+    \item \textbf{Salto a la rutina de servicio}
+    \begin{itemize}
+        \item CPU salta a dirección fija \texttt{0x80000180} (vector de interrupciones)
+        \item Modo kernel se activa (bit EXL=1)
+        \item Interrupciones se deshabilitan globalmente (bit IE=0)
+    \end{itemize}
+    
+    \item \textbf{Ejecución de la ISR}
+    \begin{itemize}
+        \item Software guarda registros adicionales en pila
+        \item Se identifica el dispositivo que generó la interrupción
+        \item Se ejecuta el código específico para atender el dispositivo
+        \item Se limpia la condición de interrupción en el dispositivo
+    \end{itemize}
+    
+    \item \textbf{Restauración del contexto}
+    \begin{itemize}
+        \item Registros guardados se recuperan de la pila
+        \item Se ejecuta instrucción \texttt{ERET} (Exception Return)
+    \end{itemize}
+    
+    \item \textbf{Retorno al programa principal}
+    \begin{itemize}
+        \item \texttt{ERET} restaura:
+        \begin{itemize}
+            \item \texttt{PC} desde \texttt{EPC}
+            \item \texttt{Status} (vuelve a modo usuario si corresponde)
+            \item Re-habilita interrupciones (IE=1)
+        \end{itemize}
+        \item Ejecución continúa exactamente donde se interrumpió
+    \end{itemize}
+\end{enumerate}
+
+\smallskip
+\textbf{Nota clave:} Todo el proceso desde (3) hasta (7) debe ser atómico para garantizar la consistencia del sistema.
+\end{tcolorbox}
+
+\section{Diferencias entre sondeo e interrupciones}
+
+\begin{itemize}
+\item \textbf{Sondeo (Polling)}:
+\begin{itemize}
+\item El CPU verifica constantemente el estado de los dispositivos
+\item Consume más recursos del procesador
+\item Más simple de implementar
+\item Adecuado para sistemas con pocos dispositivos
+\end{itemize}
+
+\item \textbf{Interrupciones}:
+\begin{itemize}
+\item Los dispositivos notifican al CPU cuando necesitan atención
+\item Más eficiente en uso de recursos
+\item Permite al CPU hacer otras tareas mientras espera
+\item Requiere hardware y software más complejos
+\end{itemize}
+\end{itemize}
+
+\section{Ventajas de las interrupciones}
+
+El uso de interrupciones ofrece varias ventajas en términos de uso del procesador:
+\begin{itemize}
+\item Permite al procesador ejecutar otras tareas mientras espera eventos de E/S
+\item Reduce el consumo de energía al evitar ciclos de sondeo innecesarios
+\item Mejora la capacidad de respuesta del sistema
+\item Permite priorización de eventos importantes
+\item Facilita la multitarea y la gestión eficiente de recursos
+\end{itemize}
+
+\section{Registros especiales en MIPS32}
+
+En MIPS32, los registros especiales para gestionar interrupciones son:
+\begin{itemize}
+\item \textbf{Status}: Controla el estado del procesador y habilitación de interrupciones
+\item \textbf{Cause}: Indica la causa de la interrupción/excepción
+\item \textbf{EPC (Exception Program Counter)}: Almacena la dirección de la instrucción que se estaba ejecutando cuando ocurrió la interrupción
+\item \textbf{BadVAddr}: Contiene la dirección de memoria que causó una excepción
+\end{itemize}
+
+\section{Guardado del contexto}
+
+Es necesario guardar el contexto (registros) al entrar en una rutina de servicio porque:
+\begin{itemize}
+\item Permite que la rutina de interrupción use los registros sin afectar al programa principal
+\item Garantiza que al retornar de la interrupción, el programa continúe exactamente como estaba
+\item Mantiene la coherencia del estado del sistema
+\item Permite anidamiento de interrupciones
+\end{itemize}
+
+\section{Excepciones en MIPS32}
+
+\subsection{Situaciones que generan excepciones}
+\begin{enumerate}
+\item Desbordamiento aritmético (overflow)
+\item Intento de acceso a memoria no alineada
+\item Instrucción no implementada o ilegal
+\item Fallo de página o violación de permisos de memoria
+\end{enumerate}
+
+\subsection{Etapas del pipeline que pueden provocar excepciones}
+\begin{itemize}
+\item \textbf{Fetch}: Acceso a memoria no válido para lectura de instrucción
+\item \textbf{Decodificación}: Instrucción no reconocida o privilegiada
+\item \textbf{Ejecución}: Desbordamiento aritmético, división por cero
+\item \textbf{Acceso a memoria}: Dirección no válida o no alineada
+\item \textbf{Write-back}: Error al escribir en registro (rara vez)
+\end{itemize}
+
+\section{Estrategias de tratamiento}
+
+\subsection{Diferencias entre interrupciones y excepciones}
+\begin{itemize}
+\item \textbf{Interrupciones}:
+\begin{itemize}
+\item Asíncronas (pueden ocurrir en cualquier momento)
+\item Causadas por eventos externos al procesador
+\item Generalmente manejables
+\end{itemize}
+
+\item \textbf{Excepciones}:
+\begin{itemize}
+\item Síncronas (ocurren durante ejecución de instrucción específica)
+\item Causadas por eventos internos del programa
+\item Pueden ser fatales (ej. acceso ilegal a memoria)
+\end{itemize}
+\end{itemize}
+
+\subsection{Estrategias para tratar excepciones}
+\begin{enumerate}
+\item \textbf{Vectorizado}: Diferentes excepciones saltan a diferentes direcciones
+\begin{itemize}
+\item Implementado en muchos procesadores modernos
+\item Más rápido para manejar múltiples tipos de excepciones
+\end{itemize}
+
+\item \textbf{No vectorizado}: Todas las excepciones saltan a la misma dirección
+\begin{itemize}
+\item Implementado en MIPS32
+\item El software debe examinar el registro Cause para determinar la causa
+\end{itemize}
+\end{enumerate}
+
+El registro \textbf{EPC} almacena la dirección de la instrucción que causó la excepción, permitiendo al sistema operativo reanudar la ejecución después de manejar la excepción.
+
+\section{Habilitación de interrupciones}
+
+\subsection{Cómo habilitar interrupciones}
+\begin{itemize}
+\item \textbf{Teclado}:
+\begin{itemize}
+\item Configurar el controlador de teclado para generar interrupciones
+\item Habilitar la línea de interrupción específica en el controlador
+\end{itemize}
+
+\item \textbf{Pantalla}:
+\begin{itemize}
+\item Habilitar interrupciones de refresco o DMA
+\item Configurar el controlador de video para generar interrupciones cuando esté listo
+\end{itemize}
+
+\item \textbf{Procesador}:
+\begin{itemize}
+\item Modificar el registro Status:
+\begin{itemize}
+\item Bit 0 (IE): Interrupt Enable (1=habilitado)
+\item Bits 8-15 (IM): Máscara de interrupciones específicas
+\item Bit 1 (EXL): Nivel de excepción (0=normal)
+\end{itemize}
+\end{itemize}
+\end{itemize}
+
+\subsection{Consecuencias de no habilitar interrupciones en el procesador}
+Si se habilitan interrupciones en los dispositivos pero no en el procesador:
+\begin{itemize}
+\item Las interrupciones generadas por los dispositivos serán ignoradas
+\item El procesador no ejecutará las rutinas de servicio
+\item Puede producirse pérdida de datos o eventos
+\item Los dispositivos pueden quedar en estado de espera indefinido
+\end{itemize}
+
+\section{Procesamiento de interrupciones}
+
+\subsection{Pasos para interrupción de reloj}
+\begin{enumerate}
+\item El temporizador hardware genera una señal de interrupción
+\item El procesador termina la instrucción actual
+\item Hardware guarda:
+\begin{itemize}
+\item EPC (dirección de retorno)
+\item Status (estado actual)
+\item Cause (tipo de interrupción)
+\end{itemize}
+\item Hardware deshabilita interrupciones y salta a la ISR
+\item ISR (software):
+\begin{itemize}
+\item Guarda registros generales en pila
+\item Identifica la fuente de interrupción
+\item Ejecuta el manejo de la interrupción
+\item Restaura registros generales
+\end{itemize}
+\item Instrucción ERET (hardware):
+\begin{itemize}
+\item Restaura Status
+\item Retorna a la dirección en EPC
+\end{itemize}
+\end{enumerate}
+
+\subsection{Importancia de guardar el contexto}
+\begin{itemize}
+\item Permite que el programa interrumpido continúe exactamente igual
+\item Evita corrupción de datos en registros
+\item Permite anidamiento de interrupciones
+\item Mantiene consistencia del sistema
+\end{itemize}
+
+\section{Interrupciones de reloj y control de ejecución}
+
+\subsection{Usos de interrupciones de reloj}
+\begin{itemize}
+\item \textbf{Evitar bucles infinitos}:
+\begin{itemize}
+\item Programar interrupción periódica
+\item En la ISR, verificar si el programa está avanzando
+\item Si no, forzar terminación
+\end{itemize}
+
+\item \textbf{Limitar tiempo de ejecución}:
+\begin{itemize}
+\item Configurar temporizador con tiempo máximo
+\item Al activarse la interrupción, terminar el programa
+\item Útil en sistemas de tiempo compartido
+\end{itemize}
+\end{itemize}
+
+\subsection{Programa termina antes de la interrupción}
+Si el programa finaliza antes de la interrupción de reloj:
+\begin{itemize}
+\item El sistema operativo debe cancelar la interrupción pendiente
+\item Restaurar la configuración original del temporizador
+\item Liberar recursos asignados al programa
+\item Registrar el tiempo real de ejecución
+\end{itemize}
+
+\end{document}
